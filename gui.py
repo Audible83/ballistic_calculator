@@ -337,20 +337,19 @@ class BallisticCalculatorApp:
                 point = self.trajectory[idx]
                 self.ax.plot(point.range_m, point.drop_cm, 'o',
                            color=self.fg_color, markersize=6)
+                # Position label above for negative drops, below for positive
+                y_offset = 10 if point.drop_cm >= 0 else -15
                 self.ax.annotate(f'{point.drop_cm:.1f}cm',
                                (point.range_m, point.drop_cm),
                                textcoords="offset points",
-                               xytext=(0, 10),
+                               xytext=(0, y_offset),
                                ha='center',
                                fontsize=8,
                                color=self.fg_color)
 
-        self.ax.legend(loc='upper right', facecolor=self.bg_color,
+        self.ax.legend(loc='lower left', facecolor=self.bg_color,
                       labelcolor=self.fg_color)
         self.ax.set_xlim(0, 210)
-
-        # Invert y-axis so drop shows downward
-        self.ax.invert_yaxis()
 
         self.fig.tight_layout()
         self.canvas.draw()
