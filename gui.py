@@ -286,18 +286,11 @@ class BallisticCalculatorApp:
 
     def _create_reticle_tab(self, parent):
         """Create MOA reticle view tab"""
-        # Range selector
-        range_frame = ttk.Frame(parent)
-        range_frame.pack(fill=tk.X, pady=5)
-
-        ttk.Label(range_frame, text="View Range:").pack(side=tk.LEFT, padx=5)
-        self.reticle_range_var = tk.StringVar(value="100")
-        range_combo = ttk.Combobox(range_frame, textvariable=self.reticle_range_var,
-                                  state='readonly', width=10)
-        range_combo['values'] = ['25', '50', '75', '100', '125', '150', '175', '200']
-        range_combo.pack(side=tk.LEFT)
-        range_combo.bind('<<ComboboxSelected>>', lambda e: self._update_reticle())
-        ttk.Label(range_frame, text="meters").pack(side=tk.LEFT, padx=5)
+        # Info label
+        info_frame = ttk.Frame(parent)
+        info_frame.pack(fill=tk.X, pady=5)
+        ttk.Label(info_frame, text="Range markers shown offset to side with labels",
+                 font=('Segoe UI', 9)).pack(side=tk.LEFT, padx=5)
 
         # Reticle figure
         self.reticle_fig = Figure(figsize=(6, 6), dpi=100, facecolor=self.bg_color)
@@ -558,19 +551,13 @@ class BallisticCalculatorApp:
         self.reticle_ax.set_aspect('equal')
 
         # MOA range for display
-        moa_range = 25  # +/- 25 MOA
+        moa_range = 35  # +/- 35 MOA to fit all range markers
 
         # Draw reticle
         self._draw_moa_reticle(moa_range)
 
-        # Get selected range
-        try:
-            view_range = int(self.reticle_range_var.get())
-        except:
-            view_range = 100
-
-        # Plot trajectory points at this range
-        self._plot_trajectory_points_on_reticle(view_range)
+        # Plot all trajectory range points offset to the side
+        self._plot_all_range_points()
 
         self.reticle_ax.set_xlim(-moa_range, moa_range)
         self.reticle_ax.set_ylim(-moa_range, moa_range)
@@ -591,9 +578,9 @@ class BallisticCalculatorApp:
             circle = Circle((0, 0), moa, fill=False, color='#333333',
                            linewidth=0.5, linestyle='-')
             self.reticle_ax.add_patch(circle)
-            # Label
-            self.reticle_ax.text(0.5, -moa - 0.5, f'{moa}', color='#555555',
-                               fontsize=7, ha='center')
+            # Label on left side
+            self.reticle_ax.text(-moa - 1, 0, f'{moa}', color='#444444',
+                               fontsize=7, ha='right', va='center')
 
         # Main crosshairs
         self.reticle_ax.axhline(y=0, color='#00ff00', linewidth=1.5, alpha=0.8)
@@ -617,34 +604,68 @@ class BallisticCalculatorApp:
                              linewidth=1, linestyle='-')
         self.reticle_ax.add_patch(inner_circle)
 
-    def _plot_trajectory_points_on_reticle(self, view_range: int):
-        """Plot where trajectories hit at given range"""
-        # Plot saved trajectories
-        for name, saved in self.trajectories.items():
-            if view_range < len(saved.trajectory):
-                point = saved.trajectory[view_range]
-                # Note: drop_moa is negative for drops below zero
-                # On reticle, negative Y is down, so we use drop_moa directly
-                self.reticle_ax.plot(point.windage_moa, point.drop_moa, 'o',
-                                   color=saved.color, markersize=12,
-                                   markeredgecolor='white', markeredgewidth=1)
-                self.reticle_ax.annotate(f'{name[:15]}...\n{point.drop_moa:.1f} MOA',
-                                       (point.windage_moa, point.drop_moa),
-                                       textcoords="offset points",
-                                       xytext=(15, 0), ha='left',
-                                       fontsize=7, color=saved.color)
+    def _plot_all_range_points(self):
+        """Plot all range markers for each trajectory, offset to the side"""
+        # Ranges to show
+        ranges_to_show = [25, 50, 75, 100, 125, 150, 175, 200]
 
-        # Plot current trajectory
-        if self.current_trajectory and view_range < len(self.current_trajectory):
-            point = self.current_trajectory[view_range]
-            self.reticle_ax.plot(point.windage_moa, point.drop_moa, 's',
-                               color='white', markersize=10,
-                               markeredgecolor='yellow', markeredgewidth=2)
-            self.reticle_ax.annotate(f'Current\n{point.drop_moa:.1f} MOA',
-                                   (point.windage_moa, point.drop_moa),
-                                   textcoords="offset points",
-                                   xytext=(15, 0), ha='left',
-                                   fontsize=8, color='white')
+        # Calculate horizontal offset for each trajectory
+        # Current trajectory at offset 0, saved trajectories spread out
+        all_trajectories = []
+
+        # Add current trajectory first
+        if self.current_trajectory:
+            all_trajectories.append(('Current', 'white', self.current_trajectory))
+
+        # Add saved trajectories
+        for name, saved in self.trajectories.items():
+            short_name = name.split('@')[0].strip()[:12]
+            all_trajectories.append((short_name, saved.color, saved.trajectory))
+
+        if not all_trajectories:
+            return
+
+        # Spread trajectories horizontally
+        num_traj = len(all_trajectories)
+        x_spacing = 6  # MOA spacing between trajectory columns
+        start_x = -((num_traj - 1) * x_spacing) / 2
+
+        for traj_idx, (name, color, trajectory) in enumerate(all_trajectories):
+            x_offset = start_x + (traj_idx * x_spacing)
+
+            # Draw vertical line for this trajectory's column
+            self.reticle_ax.axvline(x=x_offset, color=color, linewidth=0.5,
+                                   alpha=0.3, linestyle=':')
+
+            # Label at top
+            self.reticle_ax.text(x_offset, 33, name, color=color,
+                               fontsize=8, ha='center', va='bottom',
+                               fontweight='bold')
+
+            # Plot each range point
+            for dist in ranges_to_show:
+                if dist < len(trajectory):
+                    point = trajectory[dist]
+                    drop_moa = point.drop_moa
+
+                    # Draw the dot
+                    marker = 's' if name == 'Current' else 'o'
+                    self.reticle_ax.plot(x_offset, drop_moa, marker,
+                                       color=color, markersize=8,
+                                       markeredgecolor='white',
+                                       markeredgewidth=1)
+
+                    # Range label to the right of dot
+                    self.reticle_ax.text(x_offset + 1.5, drop_moa,
+                                       f'{dist}m',
+                                       color=color, fontsize=7,
+                                       ha='left', va='center')
+
+                    # MOA value to the left of dot
+                    self.reticle_ax.text(x_offset - 1.5, drop_moa,
+                                       f'{drop_moa:.1f}',
+                                       color='#888888', fontsize=6,
+                                       ha='right', va='center')
 
     def _update_table(self):
         """Update the drop table"""
