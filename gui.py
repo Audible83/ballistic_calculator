@@ -13,7 +13,8 @@ import numpy as np
 
 from ballistics import (
     BallisticCalculator, LoadData, BulletProfile,
-    BULLET_PROFILES, TrajectoryPoint, cm_to_moa, moa_to_cm
+    BULLET_PROFILES, TrajectoryPoint, cm_to_moa, moa_to_cm,
+    DEFAULT_BC
 )
 from typing import List, Dict, Tuple
 from dataclasses import dataclass
@@ -28,6 +29,7 @@ class SavedTrajectory:
     bullet_key: str
     velocity: float
     zero_range: float
+    bc: float
 
 
 class BallisticCalculatorApp:
@@ -148,6 +150,23 @@ class BallisticCalculatorApp:
         self.subsonic_label = ttk.Label(vel_frame, text="SUBSONIC",
                                        foreground="#2ecc71", font=('Segoe UI', 9, 'bold'))
         self.subsonic_label.pack(anchor=tk.W, pady=(5, 0))
+
+        # Ballistic Coefficient
+        bc_frame = ttk.LabelFrame(parent, text="Ballistic Coefficient (G1)", padding="10")
+        bc_frame.pack(fill=tk.X, pady=5)
+
+        bc_input_frame = ttk.Frame(bc_frame)
+        bc_input_frame.pack(fill=tk.X)
+
+        self.bc_var = tk.StringVar(value=str(DEFAULT_BC))
+        bc_entry = ttk.Entry(bc_input_frame, textvariable=self.bc_var, width=10)
+        bc_entry.pack(side=tk.LEFT)
+        ttk.Label(bc_input_frame, text=f"(std: {DEFAULT_BC})").pack(side=tk.LEFT, padx=5)
+
+        # BC info label
+        bc_info = ttk.Label(bc_frame, text="Higher BC = less drag",
+                           font=('Segoe UI', 8), foreground='#888888')
+        bc_info.pack(anchor=tk.W, pady=(2, 0))
 
         # Zero Range
         zero_frame = ttk.LabelFrame(parent, text="Zero Range", padding="10")
@@ -352,6 +371,7 @@ class BallisticCalculatorApp:
         """Load the default 45-70 profile"""
         self.bullet_var.set("45-70_405gr")
         self.velocity_var.set("300")
+        self.bc_var.set(str(BULLET_PROFILES["45-70_405gr"].bc_g1))
         self.zero_var.set("75")
         self._update_subsonic_indicator()
         self._calculate()
@@ -359,6 +379,11 @@ class BallisticCalculatorApp:
     def _on_bullet_change(self, event=None):
         """Handle bullet selection change"""
         self._update_subsonic_indicator()
+        # Update BC to bullet's default BC
+        bullet_key = self.bullet_var.get()
+        if bullet_key and bullet_key in BULLET_PROFILES:
+            bullet = BULLET_PROFILES[bullet_key]
+            self.bc_var.set(str(bullet.bc_g1))
 
     def _on_tab_change(self, event=None):
         """Handle tab change"""
@@ -395,6 +420,7 @@ class BallisticCalculatorApp:
 
             bullet = BULLET_PROFILES[bullet_key]
             velocity = float(self.velocity_var.get())
+            bc = float(self.bc_var.get())
             zero_range = float(self.zero_var.get())
             sight_height = float(self.sight_var.get())
             wind = float(self.wind_var.get())
@@ -407,12 +433,16 @@ class BallisticCalculatorApp:
             if zero_range <= 0 or zero_range > 200:
                 messagebox.showerror("Error", "Zero range must be between 1-200 m")
                 return
+            if bc <= 0 or bc > 1.0:
+                messagebox.showerror("Error", "BC must be between 0.01 and 1.0")
+                return
 
             load = LoadData(
                 bullet=bullet,
                 muzzle_velocity_ms=velocity,
                 zero_range_m=zero_range,
-                sight_height_cm=sight_height
+                sight_height_cm=sight_height,
+                bc_override=bc
             )
 
             calc = BallisticCalculator(load)
@@ -443,10 +473,11 @@ class BallisticCalculatorApp:
 
         bullet_key = self.bullet_var.get()
         velocity = float(self.velocity_var.get())
+        bc = float(self.bc_var.get())
         zero_range = float(self.zero_var.get())
 
-        # Create name
-        name = f"{bullet_key} @ {velocity}m/s (Z:{zero_range}m)"
+        # Create name (include BC)
+        name = f"{bullet_key} @ {velocity}m/s BC:{bc} (Z:{zero_range}m)"
 
         if name in self.trajectories:
             messagebox.showinfo("Info", "This trajectory is already saved")
@@ -460,7 +491,8 @@ class BallisticCalculatorApp:
             trajectory=self.current_trajectory.copy(),
             bullet_key=bullet_key,
             velocity=velocity,
-            zero_range=zero_range
+            zero_range=zero_range,
+            bc=bc
         )
 
         # Update listbox

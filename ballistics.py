@@ -8,14 +8,18 @@ from dataclasses import dataclass
 from typing import List, Tuple
 
 
+# Standard/default BC value
+DEFAULT_BC = 0.3
+
+
 @dataclass
 class BulletProfile:
     """Bullet profile data"""
     name: str
     caliber: str
     weight_grains: float
-    bc_g1: float  # Ballistic coefficient (G1 model)
-    diameter_inches: float
+    bc_g1: float = DEFAULT_BC  # Ballistic coefficient (G1 model), default 0.3
+    diameter_inches: float = 0.308  # Default to .30 cal
 
 
 @dataclass
@@ -25,6 +29,7 @@ class LoadData:
     muzzle_velocity_ms: float  # meters per second
     zero_range_m: float  # meters
     sight_height_cm: float  # height of sight above bore in cm
+    bc_override: float = None  # Optional BC override (if None, uses bullet's BC)
 
 
 @dataclass
@@ -109,6 +114,8 @@ class BallisticCalculator:
     def __init__(self, load_data: LoadData):
         self.load = load_data
         self.bullet = load_data.bullet
+        # Use BC override if provided, otherwise use bullet's BC
+        self.bc = load_data.bc_override if load_data.bc_override is not None else self.bullet.bc_g1
 
     def grains_to_kg(self, grains: float) -> float:
         """Convert grains to kilograms"""
@@ -237,8 +244,8 @@ class BallisticCalculator:
             vrz = vz - wind_z
             vr = math.sqrt(vrx**2 + vy**2 + vrz**2)
 
-            # Drag
-            cd = self.calculate_drag_coefficient(vr, self.bullet.bc_g1)
+            # Drag (using BC from load or bullet)
+            cd = self.calculate_drag_coefficient(vr, self.bc)
             drag = 0.5 * air_density * vr**2 * cd * area
 
             # Drag acceleration components
@@ -324,7 +331,7 @@ class BallisticCalculator:
             vrx = vx - wind_x
             vr = math.sqrt(vrx**2 + vy**2)
 
-            cd = self.calculate_drag_coefficient(vr, self.bullet.bc_g1)
+            cd = self.calculate_drag_coefficient(vr, self.bc)
             drag = 0.5 * air_density * vr**2 * cd * area
 
             if vr > 0:
