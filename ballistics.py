@@ -36,6 +36,23 @@ class TrajectoryPoint:
     energy_joules: float
     time_of_flight_s: float
     windage_cm: float  # for crosswind
+    drop_moa: float = 0.0  # drop in MOA
+    windage_moa: float = 0.0  # windage in MOA
+
+
+def cm_to_moa(cm: float, range_m: float) -> float:
+    """Convert centimeters to MOA at a given range"""
+    if range_m <= 0:
+        return 0.0
+    # 1 MOA = 2.908 cm at 100m
+    # MOA = (cm / range_m) * (100 / 2.908)
+    return (cm / range_m) * 34.377  # 100/2.908 ≈ 34.377
+
+
+def moa_to_cm(moa: float, range_m: float) -> float:
+    """Convert MOA to centimeters at a given range"""
+    # cm = MOA * range_m * 2.908 / 100
+    return moa * range_m * 0.02908
 
 
 # Pre-defined bullet profiles
@@ -197,6 +214,11 @@ class BallisticCalculator:
 
                 # Drop is bullet height minus LOS height (negative means below LOS)
                 drop = (y - los_height_at_x) * 100  # Convert to cm
+                windage = z * 100  # Convert to cm
+
+                # Calculate MOA values
+                drop_moa = cm_to_moa(drop, x) if x > 0 else 0.0
+                windage_moa = cm_to_moa(windage, x) if x > 0 else 0.0
 
                 trajectory.append(TrajectoryPoint(
                     range_m=x,
@@ -204,7 +226,9 @@ class BallisticCalculator:
                     velocity_ms=velocity,
                     energy_joules=energy,
                     time_of_flight_s=t,
-                    windage_cm=z * 100
+                    windage_cm=windage,
+                    drop_moa=drop_moa,
+                    windage_moa=windage_moa
                 ))
                 next_range += step_m
 

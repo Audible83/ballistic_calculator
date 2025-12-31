@@ -1,30 +1,55 @@
 """
 Ballistic Calculator GUI
-Windows application with trajectory visualization
+Windows application with trajectory visualization and MOA reticle
 """
 
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, colorchooser
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.figure import Figure
+from matplotlib.patches import Circle, FancyBboxPatch
 import numpy as np
 
 from ballistics import (
     BallisticCalculator, LoadData, BulletProfile,
-    BULLET_PROFILES, TrajectoryPoint
+    BULLET_PROFILES, TrajectoryPoint, cm_to_moa, moa_to_cm
 )
-from typing import List
+from typing import List, Dict, Tuple
+from dataclasses import dataclass
+
+
+@dataclass
+class SavedTrajectory:
+    """Stored trajectory with metadata"""
+    name: str
+    color: str
+    trajectory: List[TrajectoryPoint]
+    bullet_key: str
+    velocity: float
+    zero_range: float
 
 
 class BallisticCalculatorApp:
     """Main application window"""
 
+    # Colors for multiple trajectories
+    TRAJECTORY_COLORS = [
+        "#e63946",  # Red
+        "#2ecc71",  # Green
+        "#3498db",  # Blue
+        "#f39c12",  # Orange
+        "#9b59b6",  # Purple
+        "#1abc9c",  # Teal
+        "#e74c3c",  # Crimson
+        "#00cec9",  # Cyan
+    ]
+
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title("Subsonic Ballistic Calculator")
-        self.root.geometry("1200x800")
-        self.root.minsize(1000, 700)
+        self.root.geometry("1400x900")
+        self.root.minsize(1200, 800)
 
         # Set app icon and colors
         self.bg_color = "#1a1a2e"
@@ -39,8 +64,12 @@ class BallisticCalculatorApp:
         self.style.theme_use('clam')
         self._configure_styles()
 
-        # Current trajectory data
-        self.trajectory: List[TrajectoryPoint] = []
+        # Stored trajectories
+        self.trajectories: Dict[str, SavedTrajectory] = {}
+        self.current_color_idx = 0
+
+        # Current working trajectory
+        self.current_trajectory: List[TrajectoryPoint] = []
 
         # Build UI
         self._create_widgets()
@@ -58,6 +87,9 @@ class BallisticCalculatorApp:
         self.style.configure('TButton', font=('Segoe UI', 10, 'bold'))
         self.style.configure('TCombobox', font=('Segoe UI', 10))
         self.style.configure('TEntry', font=('Segoe UI', 10))
+        self.style.configure('TNotebook', background=self.bg_color)
+        self.style.configure('TNotebook.Tab', font=('Segoe UI', 10, 'bold'),
+                           padding=[10, 5])
 
     def _create_widgets(self):
         """Create all UI widgets"""
@@ -74,19 +106,24 @@ class BallisticCalculatorApp:
         right_panel.pack(side=tk.RIGHT, fill=tk.BOTH, expand=True)
 
         # === LEFT PANEL CONTENTS ===
+        self._create_left_panel(left_panel)
 
+        # === RIGHT PANEL CONTENTS ===
+        self._create_right_panel(right_panel)
+
+    def _create_left_panel(self, parent):
+        """Create left control panel"""
         # Title
-        title_label = ttk.Label(left_panel, text="BALLISTIC CALCULATOR",
+        title_label = ttk.Label(parent, text="BALLISTIC CALCULATOR",
                                style='Header.TLabel')
-        title_label.pack(pady=(0, 20))
+        title_label.pack(pady=(0, 10))
 
-        subtitle = ttk.Label(left_panel, text="Subsonic Optimized | Max 200m",
+        subtitle = ttk.Label(parent, text="Subsonic Optimized | Max 200m",
                            font=('Segoe UI', 9))
-        subtitle.pack(pady=(0, 20))
+        subtitle.pack(pady=(0, 15))
 
         # Bullet Selection
-        bullet_frame = ttk.LabelFrame(left_panel, text="Bullet Profile",
-                                     padding="10")
+        bullet_frame = ttk.LabelFrame(parent, text="Bullet Profile", padding="10")
         bullet_frame.pack(fill=tk.X, pady=5)
 
         self.bullet_var = tk.StringVar()
@@ -97,7 +134,7 @@ class BallisticCalculatorApp:
         self.bullet_combo.bind('<<ComboboxSelected>>', self._on_bullet_change)
 
         # Velocity
-        vel_frame = ttk.LabelFrame(left_panel, text="Muzzle Velocity", padding="10")
+        vel_frame = ttk.LabelFrame(parent, text="Muzzle Velocity", padding="10")
         vel_frame.pack(fill=tk.X, pady=5)
 
         vel_input_frame = ttk.Frame(vel_frame)
@@ -108,13 +145,12 @@ class BallisticCalculatorApp:
         vel_entry.pack(side=tk.LEFT)
         ttk.Label(vel_input_frame, text="m/s").pack(side=tk.LEFT, padx=5)
 
-        # Show if subsonic
         self.subsonic_label = ttk.Label(vel_frame, text="SUBSONIC",
                                        foreground="#2ecc71", font=('Segoe UI', 9, 'bold'))
         self.subsonic_label.pack(anchor=tk.W, pady=(5, 0))
 
         # Zero Range
-        zero_frame = ttk.LabelFrame(left_panel, text="Zero Range", padding="10")
+        zero_frame = ttk.LabelFrame(parent, text="Zero Range", padding="10")
         zero_frame.pack(fill=tk.X, pady=5)
 
         zero_input_frame = ttk.Frame(zero_frame)
@@ -126,7 +162,7 @@ class BallisticCalculatorApp:
         ttk.Label(zero_input_frame, text="meters").pack(side=tk.LEFT, padx=5)
 
         # Sight Height
-        sight_frame = ttk.LabelFrame(left_panel, text="Sight Height", padding="10")
+        sight_frame = ttk.LabelFrame(parent, text="Sight Height", padding="10")
         sight_frame.pack(fill=tk.X, pady=5)
 
         sight_input_frame = ttk.Frame(sight_frame)
@@ -138,7 +174,7 @@ class BallisticCalculatorApp:
         ttk.Label(sight_input_frame, text="cm above bore").pack(side=tk.LEFT, padx=5)
 
         # Environmental Conditions
-        env_frame = ttk.LabelFrame(left_panel, text="Conditions", padding="10")
+        env_frame = ttk.LabelFrame(parent, text="Conditions", padding="10")
         env_frame.pack(fill=tk.X, pady=5)
 
         # Wind
@@ -168,43 +204,136 @@ class BallisticCalculatorApp:
         alt_entry.pack(side=tk.LEFT)
         ttk.Label(alt_row, text="m").pack(side=tk.LEFT, padx=2)
 
+        # Buttons frame
+        btn_frame = ttk.Frame(parent)
+        btn_frame.pack(fill=tk.X, pady=10)
+
         # Calculate Button
-        calc_btn = tk.Button(left_panel, text="CALCULATE TRAJECTORY",
+        calc_btn = tk.Button(btn_frame, text="CALCULATE",
                            bg=self.accent_color, fg="white",
-                           font=('Segoe UI', 11, 'bold'),
-                           relief=tk.FLAT, padx=20, pady=10,
+                           font=('Segoe UI', 10, 'bold'),
+                           relief=tk.FLAT, padx=15, pady=8,
                            command=self._calculate)
-        calc_btn.pack(fill=tk.X, pady=20)
+        calc_btn.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 5))
 
-        # === RIGHT PANEL CONTENTS ===
+        # Add to comparison button
+        add_btn = tk.Button(btn_frame, text="+ ADD",
+                          bg=self.secondary_color, fg="white",
+                          font=('Segoe UI', 10, 'bold'),
+                          relief=tk.FLAT, padx=15, pady=8,
+                          command=self._add_trajectory)
+        add_btn.pack(side=tk.LEFT, fill=tk.X, expand=True)
 
-        # Graph
-        graph_frame = ttk.LabelFrame(right_panel, text="Trajectory", padding="5")
-        graph_frame.pack(fill=tk.BOTH, expand=True)
+        # Saved Trajectories List
+        saved_frame = ttk.LabelFrame(parent, text="Saved Trajectories", padding="10")
+        saved_frame.pack(fill=tk.BOTH, expand=True, pady=10)
 
-        self.fig = Figure(figsize=(8, 4), dpi=100, facecolor=self.bg_color)
-        self.ax = self.fig.add_subplot(111)
-        self._setup_plot()
+        # Listbox for saved trajectories
+        self.traj_listbox = tk.Listbox(saved_frame, bg='#16213e', fg=self.fg_color,
+                                       selectbackground=self.secondary_color,
+                                       font=('Segoe UI', 9), height=6)
+        self.traj_listbox.pack(fill=tk.BOTH, expand=True)
 
-        self.canvas = FigureCanvasTkAgg(self.fig, master=graph_frame)
-        self.canvas.draw()
-        self.canvas.get_tk_widget().pack(fill=tk.BOTH, expand=True)
+        # Remove button
+        remove_btn = tk.Button(saved_frame, text="Remove Selected",
+                             bg="#c0392b", fg="white",
+                             font=('Segoe UI', 9),
+                             relief=tk.FLAT, pady=5,
+                             command=self._remove_trajectory)
+        remove_btn.pack(fill=tk.X, pady=(5, 0))
 
-        # Data Table
-        table_frame = ttk.LabelFrame(right_panel, text="Drop Table", padding="5")
-        table_frame.pack(fill=tk.BOTH, expand=True, pady=(10, 0))
+        # Clear all button
+        clear_btn = tk.Button(saved_frame, text="Clear All",
+                            bg="#7f8c8d", fg="white",
+                            font=('Segoe UI', 9),
+                            relief=tk.FLAT, pady=5,
+                            command=self._clear_trajectories)
+        clear_btn.pack(fill=tk.X, pady=(5, 0))
 
-        # Create Treeview
-        columns = ('range', 'drop', 'velocity', 'energy', 'time', 'windage')
-        self.table = ttk.Treeview(table_frame, columns=columns, show='headings',
-                                 height=8)
+    def _create_right_panel(self, parent):
+        """Create right panel with tabs"""
+        # Create notebook for tabs
+        self.notebook = ttk.Notebook(parent)
+        self.notebook.pack(fill=tk.BOTH, expand=True)
+
+        # Tab 1: Trajectory Graph
+        graph_tab = ttk.Frame(self.notebook)
+        self.notebook.add(graph_tab, text="Trajectory Graph")
+        self._create_trajectory_tab(graph_tab)
+
+        # Tab 2: MOA Reticle
+        reticle_tab = ttk.Frame(self.notebook)
+        self.notebook.add(reticle_tab, text="MOA Reticle")
+        self._create_reticle_tab(reticle_tab)
+
+        # Tab 3: Drop Table
+        table_tab = ttk.Frame(self.notebook)
+        self.notebook.add(table_tab, text="Drop Table")
+        self._create_table_tab(table_tab)
+
+        # Bind tab change to refresh
+        self.notebook.bind("<<NotebookTabChanged>>", self._on_tab_change)
+
+    def _create_trajectory_tab(self, parent):
+        """Create trajectory graph tab"""
+        self.traj_fig = Figure(figsize=(8, 5), dpi=100, facecolor=self.bg_color)
+        self.traj_ax = self.traj_fig.add_subplot(111)
+        self._setup_traj_plot()
+
+        self.traj_canvas = FigureCanvasTkAgg(self.traj_fig, master=parent)
+        self.traj_canvas.draw()
+        self.traj_canvas.get_tk_widget().pack(fill=tk.BOTH, expand=True)
+
+    def _create_reticle_tab(self, parent):
+        """Create MOA reticle view tab"""
+        # Range selector
+        range_frame = ttk.Frame(parent)
+        range_frame.pack(fill=tk.X, pady=5)
+
+        ttk.Label(range_frame, text="View Range:").pack(side=tk.LEFT, padx=5)
+        self.reticle_range_var = tk.StringVar(value="100")
+        range_combo = ttk.Combobox(range_frame, textvariable=self.reticle_range_var,
+                                  state='readonly', width=10)
+        range_combo['values'] = ['25', '50', '75', '100', '125', '150', '175', '200']
+        range_combo.pack(side=tk.LEFT)
+        range_combo.bind('<<ComboboxSelected>>', lambda e: self._update_reticle())
+        ttk.Label(range_frame, text="meters").pack(side=tk.LEFT, padx=5)
+
+        # Reticle figure
+        self.reticle_fig = Figure(figsize=(6, 6), dpi=100, facecolor=self.bg_color)
+        self.reticle_ax = self.reticle_fig.add_subplot(111)
+
+        self.reticle_canvas = FigureCanvasTkAgg(self.reticle_fig, master=parent)
+        self.reticle_canvas.draw()
+        self.reticle_canvas.get_tk_widget().pack(fill=tk.BOTH, expand=True)
+
+    def _create_table_tab(self, parent):
+        """Create drop table tab"""
+        # Trajectory selector
+        select_frame = ttk.Frame(parent)
+        select_frame.pack(fill=tk.X, pady=5)
+
+        ttk.Label(select_frame, text="Show:").pack(side=tk.LEFT, padx=5)
+        self.table_traj_var = tk.StringVar(value="Current")
+        self.table_combo = ttk.Combobox(select_frame, textvariable=self.table_traj_var,
+                                       state='readonly', width=25)
+        self.table_combo['values'] = ['Current']
+        self.table_combo.pack(side=tk.LEFT)
+        self.table_combo.bind('<<ComboboxSelected>>', lambda e: self._update_table())
+
+        # Table
+        table_frame = ttk.Frame(parent)
+        table_frame.pack(fill=tk.BOTH, expand=True, pady=5)
+
+        columns = ('range', 'drop_cm', 'drop_moa', 'velocity', 'energy', 'time')
+        self.table = ttk.Treeview(table_frame, columns=columns, show='headings', height=20)
 
         self.table.heading('range', text='Range (m)')
-        self.table.heading('drop', text='Drop (cm)')
+        self.table.heading('drop_cm', text='Drop (cm)')
+        self.table.heading('drop_moa', text='Drop (MOA)')
         self.table.heading('velocity', text='Velocity (m/s)')
         self.table.heading('energy', text='Energy (J)')
         self.table.heading('time', text='Time (s)')
-        self.table.heading('windage', text='Wind (cm)')
 
         for col in columns:
             self.table.column(col, width=100, anchor=tk.CENTER)
@@ -216,17 +345,15 @@ class BallisticCalculatorApp:
         self.table.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
 
-    def _setup_plot(self):
-        """Setup the matplotlib plot"""
-        self.ax.set_facecolor('#16213e')
-        self.ax.set_xlabel('Range (meters)', color=self.fg_color)
-        self.ax.set_ylabel('Drop (cm)', color=self.fg_color)
-        self.ax.tick_params(colors=self.fg_color)
-        self.ax.grid(True, alpha=0.3, color=self.fg_color)
-        self.ax.spines['bottom'].set_color(self.fg_color)
-        self.ax.spines['top'].set_color(self.fg_color)
-        self.ax.spines['left'].set_color(self.fg_color)
-        self.ax.spines['right'].set_color(self.fg_color)
+    def _setup_traj_plot(self):
+        """Setup the trajectory plot"""
+        self.traj_ax.set_facecolor('#16213e')
+        self.traj_ax.set_xlabel('Range (meters)', color=self.fg_color)
+        self.traj_ax.set_ylabel('Drop (cm)', color=self.fg_color)
+        self.traj_ax.tick_params(colors=self.fg_color)
+        self.traj_ax.grid(True, alpha=0.3, color=self.fg_color)
+        for spine in self.traj_ax.spines.values():
+            spine.set_color(self.fg_color)
 
     def _load_default_profile(self):
         """Load the default 45-70 profile"""
@@ -240,6 +367,14 @@ class BallisticCalculatorApp:
         """Handle bullet selection change"""
         self._update_subsonic_indicator()
 
+    def _on_tab_change(self, event=None):
+        """Handle tab change"""
+        current_tab = self.notebook.index(self.notebook.select())
+        if current_tab == 1:  # Reticle tab
+            self._update_reticle()
+        elif current_tab == 2:  # Table tab
+            self._update_table()
+
     def _update_subsonic_indicator(self):
         """Update the subsonic/supersonic indicator"""
         try:
@@ -251,10 +386,15 @@ class BallisticCalculatorApp:
         except ValueError:
             pass
 
+    def _get_next_color(self) -> str:
+        """Get next color for trajectory"""
+        color = self.TRAJECTORY_COLORS[self.current_color_idx % len(self.TRAJECTORY_COLORS)]
+        self.current_color_idx += 1
+        return color
+
     def _calculate(self):
         """Calculate and display trajectory"""
         try:
-            # Get values
             bullet_key = self.bullet_var.get()
             if not bullet_key:
                 messagebox.showerror("Error", "Please select a bullet profile")
@@ -268,7 +408,6 @@ class BallisticCalculatorApp:
             temp = float(self.temp_var.get())
             altitude = float(self.alt_var.get())
 
-            # Validate
             if velocity <= 0 or velocity > 500:
                 messagebox.showerror("Error", "Velocity must be between 1-500 m/s")
                 return
@@ -276,7 +415,6 @@ class BallisticCalculatorApp:
                 messagebox.showerror("Error", "Zero range must be between 1-200 m")
                 return
 
-            # Create calculator
             load = LoadData(
                 bullet=bullet,
                 muzzle_velocity_ms=velocity,
@@ -285,9 +423,7 @@ class BallisticCalculatorApp:
             )
 
             calc = BallisticCalculator(load)
-
-            # Calculate trajectory
-            self.trajectory = calc.calculate_trajectory(
+            self.current_trajectory = calc.calculate_trajectory(
                 max_range_m=200,
                 step_m=1,
                 wind_speed_ms=wind,
@@ -295,84 +431,248 @@ class BallisticCalculatorApp:
                 altitude_m=altitude
             )
 
-            # Update displays
-            self._update_plot()
-            self._update_table()
+            self._update_traj_plot()
             self._update_subsonic_indicator()
+
+            # Update table combo
+            self._update_table_combo()
 
         except ValueError as e:
             messagebox.showerror("Input Error", f"Invalid input value: {e}")
         except Exception as e:
             messagebox.showerror("Calculation Error", f"Error: {e}")
 
-    def _update_plot(self):
-        """Update the trajectory plot"""
-        self.ax.clear()
-        self._setup_plot()
-
-        if not self.trajectory:
-            self.canvas.draw()
+    def _add_trajectory(self):
+        """Add current trajectory to saved list"""
+        if not self.current_trajectory:
+            messagebox.showwarning("Warning", "Calculate a trajectory first")
             return
 
-        ranges = [p.range_m for p in self.trajectory]
-        drops = [p.drop_cm for p in self.trajectory]
+        bullet_key = self.bullet_var.get()
+        velocity = float(self.velocity_var.get())
+        zero_range = float(self.zero_var.get())
 
-        # Main trajectory line
-        self.ax.plot(ranges, drops, color=self.accent_color, linewidth=2,
-                    label='Trajectory')
+        # Create name
+        name = f"{bullet_key} @ {velocity}m/s (Z:{zero_range}m)"
+
+        if name in self.trajectories:
+            messagebox.showinfo("Info", "This trajectory is already saved")
+            return
+
+        color = self._get_next_color()
+
+        self.trajectories[name] = SavedTrajectory(
+            name=name,
+            color=color,
+            trajectory=self.current_trajectory.copy(),
+            bullet_key=bullet_key,
+            velocity=velocity,
+            zero_range=zero_range
+        )
+
+        # Update listbox
+        self.traj_listbox.insert(tk.END, name)
+        self.traj_listbox.itemconfig(tk.END, fg=color)
+
+        # Update displays
+        self._update_traj_plot()
+        self._update_table_combo()
+
+    def _remove_trajectory(self):
+        """Remove selected trajectory"""
+        selection = self.traj_listbox.curselection()
+        if not selection:
+            return
+
+        idx = selection[0]
+        name = self.traj_listbox.get(idx)
+        del self.trajectories[name]
+        self.traj_listbox.delete(idx)
+
+        self._update_traj_plot()
+        self._update_table_combo()
+
+    def _clear_trajectories(self):
+        """Clear all saved trajectories"""
+        self.trajectories.clear()
+        self.traj_listbox.delete(0, tk.END)
+        self.current_color_idx = 0
+
+        self._update_traj_plot()
+        self._update_table_combo()
+
+    def _update_table_combo(self):
+        """Update table trajectory selector"""
+        values = ['Current'] + list(self.trajectories.keys())
+        self.table_combo['values'] = values
+
+    def _update_traj_plot(self):
+        """Update the trajectory plot"""
+        self.traj_ax.clear()
+        self._setup_traj_plot()
+
+        # Plot saved trajectories
+        for name, saved in self.trajectories.items():
+            ranges = [p.range_m for p in saved.trajectory]
+            drops = [p.drop_cm for p in saved.trajectory]
+            self.traj_ax.plot(ranges, drops, color=saved.color, linewidth=2,
+                            label=name, alpha=0.8)
+
+        # Plot current trajectory
+        if self.current_trajectory:
+            ranges = [p.range_m for p in self.current_trajectory]
+            drops = [p.drop_cm for p in self.current_trajectory]
+            self.traj_ax.plot(ranges, drops, color='white', linewidth=2,
+                            label='Current', linestyle='--')
 
         # Zero line
-        self.ax.axhline(y=0, color=self.secondary_color, linestyle='--',
-                       alpha=0.7, label='Line of Sight')
+        self.traj_ax.axhline(y=0, color=self.secondary_color, linestyle='-',
+                           alpha=0.5, linewidth=1)
 
-        # Mark zero point
-        zero_range = float(self.zero_var.get())
-        self.ax.axvline(x=zero_range, color='#2ecc71', linestyle=':',
-                       alpha=0.7, label=f'Zero @ {zero_range}m')
+        # Mark key distances on current trajectory
+        if self.current_trajectory:
+            for dist in [50, 100, 150, 200]:
+                if dist < len(self.current_trajectory):
+                    point = self.current_trajectory[dist]
+                    self.traj_ax.plot(point.range_m, point.drop_cm, 'wo', markersize=5)
+                    y_offset = 10 if point.drop_cm >= 0 else -15
+                    self.traj_ax.annotate(f'{point.drop_cm:.1f}cm\n{point.drop_moa:.1f}MOA',
+                                        (point.range_m, point.drop_cm),
+                                        textcoords="offset points",
+                                        xytext=(0, y_offset),
+                                        ha='center', fontsize=7,
+                                        color=self.fg_color)
 
-        # Mark key distances
-        for dist in [50, 100, 150, 200]:
-            if dist <= max(ranges):
-                idx = min(int(dist), len(self.trajectory) - 1)
-                point = self.trajectory[idx]
-                self.ax.plot(point.range_m, point.drop_cm, 'o',
-                           color=self.fg_color, markersize=6)
-                # Position label above for negative drops, below for positive
-                y_offset = 10 if point.drop_cm >= 0 else -15
-                self.ax.annotate(f'{point.drop_cm:.1f}cm',
-                               (point.range_m, point.drop_cm),
-                               textcoords="offset points",
-                               xytext=(0, y_offset),
-                               ha='center',
-                               fontsize=8,
-                               color=self.fg_color)
+        if self.trajectories or self.current_trajectory:
+            self.traj_ax.legend(loc='lower left', facecolor=self.bg_color,
+                              labelcolor=self.fg_color, fontsize=8)
 
-        self.ax.legend(loc='lower left', facecolor=self.bg_color,
-                      labelcolor=self.fg_color)
-        self.ax.set_xlim(0, 210)
+        self.traj_ax.set_xlim(0, 210)
+        self.traj_fig.tight_layout()
+        self.traj_canvas.draw()
 
-        self.fig.tight_layout()
-        self.canvas.draw()
+    def _update_reticle(self):
+        """Update MOA reticle view"""
+        self.reticle_ax.clear()
+        self.reticle_ax.set_facecolor('#0a0a0a')
+        self.reticle_ax.set_aspect('equal')
+
+        # MOA range for display
+        moa_range = 25  # +/- 25 MOA
+
+        # Draw reticle
+        self._draw_moa_reticle(moa_range)
+
+        # Get selected range
+        try:
+            view_range = int(self.reticle_range_var.get())
+        except:
+            view_range = 100
+
+        # Plot trajectory points at this range
+        self._plot_trajectory_points_on_reticle(view_range)
+
+        self.reticle_ax.set_xlim(-moa_range, moa_range)
+        self.reticle_ax.set_ylim(-moa_range, moa_range)
+        self.reticle_ax.set_xlabel('Windage (MOA)', color=self.fg_color)
+        self.reticle_ax.set_ylabel('Elevation (MOA)', color=self.fg_color)
+        self.reticle_ax.tick_params(colors=self.fg_color)
+
+        for spine in self.reticle_ax.spines.values():
+            spine.set_color(self.fg_color)
+
+        self.reticle_fig.tight_layout()
+        self.reticle_canvas.draw()
+
+    def _draw_moa_reticle(self, moa_range: int):
+        """Draw Leupold-style MOA circle reticle"""
+        # Background circles at MOA intervals
+        for moa in range(5, moa_range + 1, 5):
+            circle = Circle((0, 0), moa, fill=False, color='#333333',
+                           linewidth=0.5, linestyle='-')
+            self.reticle_ax.add_patch(circle)
+            # Label
+            self.reticle_ax.text(0.5, -moa - 0.5, f'{moa}', color='#555555',
+                               fontsize=7, ha='center')
+
+        # Main crosshairs
+        self.reticle_ax.axhline(y=0, color='#00ff00', linewidth=1.5, alpha=0.8)
+        self.reticle_ax.axvline(x=0, color='#00ff00', linewidth=1.5, alpha=0.8)
+
+        # MOA hash marks on crosshairs
+        for moa in range(-moa_range, moa_range + 1, 5):
+            if moa != 0:
+                # Horizontal hash marks
+                self.reticle_ax.plot([moa, moa], [-0.5, 0.5], color='#00ff00',
+                                   linewidth=1)
+                # Vertical hash marks
+                self.reticle_ax.plot([-0.5, 0.5], [moa, moa], color='#00ff00',
+                                   linewidth=1)
+
+        # Center dot
+        self.reticle_ax.plot(0, 0, 'o', color='#00ff00', markersize=8)
+
+        # Inner circle (fine aiming)
+        inner_circle = Circle((0, 0), 2, fill=False, color='#00ff00',
+                             linewidth=1, linestyle='-')
+        self.reticle_ax.add_patch(inner_circle)
+
+    def _plot_trajectory_points_on_reticle(self, view_range: int):
+        """Plot where trajectories hit at given range"""
+        # Plot saved trajectories
+        for name, saved in self.trajectories.items():
+            if view_range < len(saved.trajectory):
+                point = saved.trajectory[view_range]
+                # Note: drop_moa is negative for drops below zero
+                # On reticle, negative Y is down, so we use drop_moa directly
+                self.reticle_ax.plot(point.windage_moa, point.drop_moa, 'o',
+                                   color=saved.color, markersize=12,
+                                   markeredgecolor='white', markeredgewidth=1)
+                self.reticle_ax.annotate(f'{name[:15]}...\n{point.drop_moa:.1f} MOA',
+                                       (point.windage_moa, point.drop_moa),
+                                       textcoords="offset points",
+                                       xytext=(15, 0), ha='left',
+                                       fontsize=7, color=saved.color)
+
+        # Plot current trajectory
+        if self.current_trajectory and view_range < len(self.current_trajectory):
+            point = self.current_trajectory[view_range]
+            self.reticle_ax.plot(point.windage_moa, point.drop_moa, 's',
+                               color='white', markersize=10,
+                               markeredgecolor='yellow', markeredgewidth=2)
+            self.reticle_ax.annotate(f'Current\n{point.drop_moa:.1f} MOA',
+                                   (point.windage_moa, point.drop_moa),
+                                   textcoords="offset points",
+                                   xytext=(15, 0), ha='left',
+                                   fontsize=8, color='white')
 
     def _update_table(self):
         """Update the drop table"""
-        # Clear existing items
         for item in self.table.get_children():
             self.table.delete(item)
 
-        if not self.trajectory:
+        # Get selected trajectory
+        selected = self.table_traj_var.get()
+        if selected == "Current":
+            trajectory = self.current_trajectory
+        elif selected in self.trajectories:
+            trajectory = self.trajectories[selected].trajectory
+        else:
+            return
+
+        if not trajectory:
             return
 
         # Add data at 25m intervals
-        for point in self.trajectory:
-            if point.range_m % 25 == 0 or point.range_m == 0:
+        for point in trajectory:
+            if int(point.range_m) % 25 == 0:
                 self.table.insert('', tk.END, values=(
                     f"{point.range_m:.0f}",
                     f"{point.drop_cm:.1f}",
+                    f"{point.drop_moa:.1f}",
                     f"{point.velocity_ms:.1f}",
                     f"{point.energy_joules:.0f}",
-                    f"{point.time_of_flight_s:.3f}",
-                    f"{point.windage_cm:.1f}"
+                    f"{point.time_of_flight_s:.3f}"
                 ))
 
 
