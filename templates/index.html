@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Subsonic Ballistic Calculator</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #1a1a2e;
+            color: #edf2f4;
+            min-height: 100vh;
+        }
+
+        .container {
+            display: flex;
+            min-height: 100vh;
+        }
+
+        /* Left Panel */
+        .left-panel {
+            width: 320px;
+            background: #16213e;
+            padding: 20px;
+            overflow-y: auto;
+            border-right: 1px solid #0f3460;
+        }
+
+        .logo {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .logo h1 {
+            color: #e63946;
+            font-size: 1.4em;
+            margin-bottom: 5px;
+        }
+
+        .logo p {
+            color: #888;
+            font-size: 0.85em;
+        }
+
+        /* Form Groups */
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            color: #aaa;
+            font-size: 0.9em;
+        }
+
+        .form-group input, .form-group select {
+            width: 100%;
+            padding: 10px;
+            background: #0f3460;
+            border: 1px solid #1a1a2e;
+            color: #edf2f4;
+            border-radius: 5px;
+            font-size: 1em;
+        }
+
+        .form-group input:focus, .form-group select:focus {
+            outline: none;
+            border-color: #e63946;
+        }
+
+        .form-row {
+            display: flex;
+            gap: 10px;
+        }
+
+        .form-row .form-group {
+            flex: 1;
+        }
+
+        .input-with-unit {
+            display: flex;
+            align-items: center;
+        }
+
+        .input-with-unit input {
+            border-radius: 5px 0 0 5px;
+        }
+
+        .input-with-unit span {
+            background: #0f3460;
+            padding: 10px;
+            border: 1px solid #1a1a2e;
+            border-left: none;
+            border-radius: 0 5px 5px 0;
+            color: #888;
+        }
+
+        /* Buttons */
+        .btn {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 1em;
+            font-weight: bold;
+            transition: all 0.3s;
+            width: 100%;
+            margin-bottom: 10px;
+        }
+
+        .btn-primary {
+            background: #e63946;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #c62828;
+        }
+
+        .btn-secondary {
+            background: #457b9d;
+            color: white;
+        }
+
+        .btn-secondary:hover {
+            background: #2d5a7b;
+        }
+
+        .btn-success {
+            background: #2ecc71;
+            color: white;
+        }
+
+        .btn-danger {
+            background: #c0392b;
+            color: white;
+        }
+
+        .btn-sm {
+            padding: 8px 15px;
+            font-size: 0.85em;
+        }
+
+        /* Section Headers */
+        .section-header {
+            color: #e63946;
+            font-size: 0.9em;
+            text-transform: uppercase;
+            margin: 20px 0 10px 0;
+            padding-bottom: 5px;
+            border-bottom: 1px solid #0f3460;
+        }
+
+        /* Saved Trajectories */
+        .saved-list {
+            max-height: 150px;
+            overflow-y: auto;
+            background: #0f3460;
+            border-radius: 5px;
+            margin-bottom: 10px;
+        }
+
+        .saved-item {
+            padding: 8px 10px;
+            border-bottom: 1px solid #1a1a2e;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.85em;
+        }
+
+        .saved-item:last-child {
+            border-bottom: none;
+        }
+
+        .saved-item .color-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+
+        .saved-item .name {
+            flex: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .saved-item .remove-btn {
+            background: none;
+            border: none;
+            color: #c0392b;
+            cursor: pointer;
+            padding: 2px 5px;
+        }
+
+        /* Right Panel */
+        .right-panel {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+        }
+
+        /* Tabs */
+        .tabs {
+            display: flex;
+            margin-bottom: 20px;
+            border-bottom: 2px solid #0f3460;
+        }
+
+        .tab {
+            padding: 12px 25px;
+            background: none;
+            border: none;
+            color: #888;
+            cursor: pointer;
+            font-size: 1em;
+            border-bottom: 2px solid transparent;
+            margin-bottom: -2px;
+            transition: all 0.3s;
+        }
+
+        .tab:hover {
+            color: #edf2f4;
+        }
+
+        .tab.active {
+            color: #e63946;
+            border-bottom-color: #e63946;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        /* Charts */
+        .chart-container {
+            background: #16213e;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+
+        /* Table */
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            background: #16213e;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        .data-table th, .data-table td {
+            padding: 12px;
+            text-align: center;
+            border-bottom: 1px solid #0f3460;
+        }
+
+        .data-table th {
+            background: #0f3460;
+            color: #e63946;
+            font-weight: bold;
+        }
+
+        .data-table tr:hover {
+            background: #1a1a2e;
+        }
+
+        /* Reticle */
+        .reticle-container {
+            display: flex;
+            gap: 20px;
+        }
+
+        .reticle-canvas {
+            background: #0a0a0a;
+            border-radius: 10px;
+        }
+
+        .reticle-legend {
+            background: #16213e;
+            border-radius: 10px;
+            padding: 15px;
+            min-width: 200px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 10px;
+            font-size: 0.9em;
+        }
+
+        .legend-color {
+            width: 20px;
+            height: 3px;
+            margin-right: 10px;
+            border-radius: 2px;
+        }
+
+        /* Modal */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: #16213e;
+            padding: 30px;
+            border-radius: 10px;
+            width: 90%;
+            max-width: 500px;
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .modal-header h2 {
+            color: #e63946;
+        }
+
+        .modal-close {
+            background: none;
+            border: none;
+            color: #888;
+            font-size: 1.5em;
+            cursor: pointer;
+        }
+
+        /* Subsonic indicator */
+        .velocity-indicator {
+            font-size: 0.8em;
+            font-weight: bold;
+            margin-top: 5px;
+        }
+
+        .velocity-indicator.subsonic {
+            color: #2ecc71;
+        }
+
+        .velocity-indicator.supersonic {
+            color: #e74c3c;
+        }
+
+        /* Profile management */
+        .profile-actions {
+            display: flex;
+            gap: 5px;
+            margin-top: 10px;
+        }
+
+        .profile-actions .btn {
+            flex: 1;
+            margin-bottom: 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Left Panel -->
+        <div class="left-panel">
+            <div class="logo">
+                <h1>BALLISTIC CALC</h1>
+                <p>Subsonic Optimized | Max 200m</p>
+            </div>
+
+            <!-- Bullet Profile -->
+            <div class="section-header">Bullet Profile</div>
+            <div class="form-group">
+                <label>Select Profile</label>
+                <select id="profileSelect">
+                    {% for p in profiles %}
+                    <option value="{{ p.id }}" data-bc="{{ p.bc_g1 }}" data-velocity="{{ p.default_velocity }}">
+                        {{ p.name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="profile-actions">
+                <button class="btn btn-secondary btn-sm" onclick="openProfileModal()">+ New</button>
+                <button class="btn btn-sm" style="background:#555" onclick="editProfile()">Edit</button>
+                <button class="btn btn-danger btn-sm" onclick="deleteProfile()">Delete</button>
+            </div>
+
+            <!-- Ballistics -->
+            <div class="section-header">Ballistics</div>
+            <div class="form-group">
+                <label>Muzzle Velocity</label>
+                <div class="input-with-unit">
+                    <input type="number" id="velocity" value="300" step="1">
+                    <span>m/s</span>
+                </div>
+                <div id="velocityIndicator" class="velocity-indicator subsonic">SUBSONIC</div>
+            </div>
+
+            <div class="form-group">
+                <label>Ballistic Coefficient (G1)</label>
+                <input type="number" id="bc" value="{{ default_bc }}" step="0.001" min="0.01" max="1">
+            </div>
+
+            <div class="form-group">
+                <label>Zero Range</label>
+                <div class="input-with-unit">
+                    <input type="number" id="zeroRange" value="75" step="5" min="10" max="200">
+                    <span>m</span>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>Sight Height</label>
+                <div class="input-with-unit">
+                    <input type="number" id="sightHeight" value="4.5" step="0.1">
+                    <span>cm</span>
+                </div>
+            </div>
+
+            <!-- Conditions -->
+            <div class="section-header">Conditions</div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Wind (m/s)</label>
+                    <input type="number" id="wind" value="0" step="0.5">
+                </div>
+                <div class="form-group">
+                    <label>Temp (C)</label>
+                    <input type="number" id="temperature" value="15" step="1">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Altitude (m)</label>
+                <input type="number" id="altitude" value="0" step="100">
+            </div>
+
+            <!-- Actions -->
+            <div class="section-header">Actions</div>
+            <button class="btn btn-primary" onclick="calculate()">CALCULATE</button>
+            <button class="btn btn-secondary" onclick="addTrajectory()">+ ADD TO COMPARE</button>
+
+            <!-- Saved Trajectories -->
+            <div class="section-header">Saved Trajectories</div>
+            <div class="saved-list" id="savedList">
+                <div style="padding: 15px; color: #666; text-align: center;">No saved trajectories</div>
+            </div>
+            <button class="btn btn-danger btn-sm" onclick="clearTrajectories()">Clear All</button>
+        </div>
+
+        <!-- Right Panel -->
+        <div class="right-panel">
+            <div class="tabs">
+                <button class="tab active" onclick="switchTab('trajectory')">Trajectory Graph</button>
+                <button class="tab" onclick="switchTab('reticle')">MOA Reticle</button>
+                <button class="tab" onclick="switchTab('table')">Drop Table</button>
+            </div>
+
+            <!-- Trajectory Tab -->
+            <div id="trajectoryTab" class="tab-content active">
+                <div class="chart-container">
+                    <canvas id="trajectoryChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Reticle Tab -->
+            <div id="reticleTab" class="tab-content">
+                <div class="reticle-container">
+                    <canvas id="reticleCanvas" class="reticle-canvas" width="500" height="500"></canvas>
+                    <div class="reticle-legend" id="reticleLegend">
+                        <h3 style="margin-bottom: 15px; color: #e63946;">Legend</h3>
+                        <p style="color: #888; font-size: 0.85em;">Calculate a trajectory to see range markers</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Table Tab -->
+            <div id="tableTab" class="tab-content">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Range (m)</th>
+                            <th>Drop (cm)</th>
+                            <th>Drop (MOA)</th>
+                            <th>Velocity (m/s)</th>
+                            <th>Energy (J)</th>
+                            <th>Time (s)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody">
+                        <tr><td colspan="6" style="color: #666;">Calculate a trajectory to see data</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add/Edit Profile Modal -->
+    <div class="modal" id="profileModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="modalTitle">Add New Profile</h2>
+                <button class="modal-close" onclick="closeProfileModal()">&times;</button>
+            </div>
+            <form id="profileForm">
+                <input type="hidden" id="profileId">
+                <div class="form-group">
+                    <label>Profile Name</label>
+                    <input type="text" id="profileName" required placeholder="e.g., .308 175gr SMK">
+                </div>
+                <div class="form-group">
+                    <label>Caliber</label>
+                    <input type="text" id="profileCaliber" required placeholder="e.g., .308 Win">
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Weight (grains)</label>
+                        <input type="number" id="profileWeight" required value="150" step="1">
+                    </div>
+                    <div class="form-group">
+                        <label>BC (G1)</label>
+                        <input type="number" id="profileBC" required value="0.3" step="0.001">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Diameter (inches)</label>
+                        <input type="number" id="profileDiameter" required value="0.308" step="0.001">
+                    </div>
+                    <div class="form-group">
+                        <label>Default Velocity (m/s)</label>
+                        <input type="number" id="profileVelocity" required value="300" step="1">
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-success">Save Profile</button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // Global state
+        let trajectoryChart = null;
+        let savedTrajectories = [];
+        let currentTrajectory = null;
+        const colors = ['#e63946', '#2ecc71', '#3498db', '#f39c12', '#9b59b6', '#1abc9c', '#e74c3c', '#00cec9'];
+        let colorIndex = 0;
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            initChart();
+            setupEventListeners();
+            loadProfileDefaults();
+            calculate();
+        });
+
+        function initChart() {
+            const ctx = document.getElementById('trajectoryChart').getContext('2d');
+            trajectoryChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    datasets: []
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            type: 'linear',
+                            title: { display: true, text: 'Range (m)', color: '#edf2f4' },
+                            min: 0,
+                            max: 210,
+                            ticks: { color: '#888' },
+                            grid: { color: '#333' }
+                        },
+                        y: {
+                            title: { display: true, text: 'Drop (cm)', color: '#edf2f4' },
+                            ticks: { color: '#888' },
+                            grid: { color: '#333' }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            labels: { color: '#edf2f4' }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: (context) => {
+                                    return `${context.dataset.label}: ${context.parsed.y.toFixed(1)} cm`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function setupEventListeners() {
+            document.getElementById('profileSelect').addEventListener('change', loadProfileDefaults);
+            document.getElementById('velocity').addEventListener('input', updateVelocityIndicator);
+            document.getElementById('profileForm').addEventListener('submit', saveProfile);
+        }
+
+        function loadProfileDefaults() {
+            const select = document.getElementById('profileSelect');
+            const option = select.options[select.selectedIndex];
+            if (option) {
+                document.getElementById('bc').value = option.dataset.bc;
+                document.getElementById('velocity').value = option.dataset.velocity;
+                updateVelocityIndicator();
+            }
+        }
+
+        function updateVelocityIndicator() {
+            const velocity = parseFloat(document.getElementById('velocity').value);
+            const indicator = document.getElementById('velocityIndicator');
+            if (velocity < 343) {
+                indicator.textContent = 'SUBSONIC';
+                indicator.className = 'velocity-indicator subsonic';
+            } else {
+                indicator.textContent = 'SUPERSONIC';
+                indicator.className = 'velocity-indicator supersonic';
+            }
+        }
+
+        async function calculate() {
+            const data = {
+                profile_id: document.getElementById('profileSelect').value,
+                velocity: document.getElementById('velocity').value,
+                bc: document.getElementById('bc').value,
+                zero_range: document.getElementById('zeroRange').value,
+                sight_height: document.getElementById('sightHeight').value,
+                wind: document.getElementById('wind').value,
+                temperature: document.getElementById('temperature').value,
+                altitude: document.getElementById('altitude').value
+            };
+
+            try {
+                const response = await fetch('/api/calculate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+
+                const result = await response.json();
+                if (result.success) {
+                    currentTrajectory = {
+                        data: result.trajectory,
+                        table: result.table,
+                        profile: result.profile,
+                        settings: result.settings
+                    };
+                    updateChart();
+                    updateTable();
+                    updateReticle();
+                } else {
+                    alert('Error: ' + result.error);
+                }
+            } catch (error) {
+                alert('Error calculating trajectory: ' + error);
+            }
+        }
+
+        function updateChart() {
+            const datasets = [];
+
+            // Add saved trajectories
+            savedTrajectories.forEach((traj, idx) => {
+                datasets.push({
+                    label: traj.name,
+                    data: traj.data.map(p => ({ x: p.range_m, y: p.drop_cm })),
+                    borderColor: traj.color,
+                    backgroundColor: 'transparent',
+                    borderWidth: 2,
+                    pointRadius: 0
+                });
+            });
+
+            // Add current trajectory
+            if (currentTrajectory) {
+                datasets.push({
+                    label: 'Current',
+                    data: currentTrajectory.data.map(p => ({ x: p.range_m, y: p.drop_cm })),
+                    borderColor: '#ffffff',
+                    backgroundColor: 'transparent',
+                    borderWidth: 2,
+                    borderDash: [5, 5],
+                    pointRadius: 0
+                });
+            }
+
+            // Zero line
+            datasets.push({
+                label: 'Line of Sight',
+                data: [{ x: 0, y: 0 }, { x: 210, y: 0 }],
+                borderColor: '#457b9d',
+                backgroundColor: 'transparent',
+                borderWidth: 1,
+                pointRadius: 0
+            });
+
+            trajectoryChart.data.datasets = datasets;
+            trajectoryChart.update();
+        }
+
+        function updateTable() {
+            const tbody = document.getElementById('tableBody');
+            if (!currentTrajectory || !currentTrajectory.table) {
+                tbody.innerHTML = '<tr><td colspan="6" style="color: #666;">No data</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = currentTrajectory.table.map(p => `
+                <tr>
+                    <td>${p.range_m}</td>
+                    <td>${p.drop_cm.toFixed(1)}</td>
+                    <td>${p.drop_moa.toFixed(1)}</td>
+                    <td>${p.velocity_ms.toFixed(1)}</td>
+                    <td>${p.energy_joules}</td>
+                    <td>${p.time_of_flight_s.toFixed(3)}</td>
+                </tr>
+            `).join('');
+        }
+
+        function updateReticle() {
+            const canvas = document.getElementById('reticleCanvas');
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width;
+            const h = canvas.height;
+            const cx = w / 2;
+            const cy = h / 2;
+            const scale = 7; // pixels per MOA
+
+            // Clear
+            ctx.fillStyle = '#0a0a0a';
+            ctx.fillRect(0, 0, w, h);
+
+            // Draw MOA circles
+            ctx.strokeStyle = '#333';
+            ctx.lineWidth = 0.5;
+            for (let moa = 5; moa <= 35; moa += 5) {
+                ctx.beginPath();
+                ctx.arc(cx, cy, moa * scale, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.fillStyle = '#444';
+                ctx.font = '10px sans-serif';
+                ctx.fillText(moa.toString(), cx + 5, cy + moa * scale + 3);
+            }
+
+            // Draw crosshairs
+            ctx.strokeStyle = '#00ff00';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(0, cy);
+            ctx.lineTo(w, cy);
+            ctx.moveTo(cx, 0);
+            ctx.lineTo(cx, h);
+            ctx.stroke();
+
+            // Center dot
+            ctx.fillStyle = '#00ff00';
+            ctx.beginPath();
+            ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Draw trajectory markers
+            const ranges = [25, 50, 75, 100, 125, 150, 175, 200];
+            let legendHtml = '<h3 style="margin-bottom: 15px; color: #e63946;">Range Markers</h3>';
+
+            // Draw saved trajectories
+            savedTrajectories.forEach((traj, trajIdx) => {
+                const xOffset = (trajIdx - savedTrajectories.length / 2) * 40;
+                legendHtml += `<div class="legend-item"><div class="legend-color" style="background:${traj.color}"></div>${traj.name}</div>`;
+
+                ranges.forEach(range => {
+                    const point = traj.data.find(p => Math.round(p.range_m) === range);
+                    if (point) {
+                        const x = cx + xOffset;
+                        const y = cy - point.drop_moa * scale;
+                        ctx.fillStyle = traj.color;
+                        ctx.beginPath();
+                        ctx.arc(x, y, 5, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.fillStyle = traj.color;
+                        ctx.font = '9px sans-serif';
+                        ctx.fillText(`${range}m`, x + 8, y + 3);
+                    }
+                });
+            });
+
+            // Draw current trajectory
+            if (currentTrajectory) {
+                const xOffset = savedTrajectories.length > 0 ? (savedTrajectories.length / 2) * 40 + 20 : 0;
+                legendHtml += `<div class="legend-item"><div class="legend-color" style="background:#fff"></div>Current</div>`;
+
+                ranges.forEach(range => {
+                    const point = currentTrajectory.data.find(p => Math.round(p.range_m) === range);
+                    if (point) {
+                        const x = cx + xOffset;
+                        const y = cy - point.drop_moa * scale;
+                        ctx.fillStyle = '#fff';
+                        ctx.fillRect(x - 4, y - 4, 8, 8);
+                        ctx.fillStyle = '#fff';
+                        ctx.font = '9px sans-serif';
+                        ctx.fillText(`${range}m`, x + 8, y + 3);
+                    }
+                });
+            }
+
+            document.getElementById('reticleLegend').innerHTML = legendHtml;
+        }
+
+        function addTrajectory() {
+            if (!currentTrajectory) {
+                alert('Calculate a trajectory first');
+                return;
+            }
+
+            const name = `${currentTrajectory.profile.name} @ ${currentTrajectory.settings.velocity}m/s`;
+            const color = colors[colorIndex % colors.length];
+            colorIndex++;
+
+            savedTrajectories.push({
+                name: name,
+                color: color,
+                data: [...currentTrajectory.data],
+                table: [...currentTrajectory.table]
+            });
+
+            updateSavedList();
+            updateChart();
+            updateReticle();
+        }
+
+        function updateSavedList() {
+            const list = document.getElementById('savedList');
+            if (savedTrajectories.length === 0) {
+                list.innerHTML = '<div style="padding: 15px; color: #666; text-align: center;">No saved trajectories</div>';
+                return;
+            }
+
+            list.innerHTML = savedTrajectories.map((traj, idx) => `
+                <div class="saved-item">
+                    <span class="color-dot" style="background: ${traj.color}"></span>
+                    <span class="name">${traj.name}</span>
+                    <button class="remove-btn" onclick="removeTrajectory(${idx})">×</button>
+                </div>
+            `).join('');
+        }
+
+        function removeTrajectory(idx) {
+            savedTrajectories.splice(idx, 1);
+            updateSavedList();
+            updateChart();
+            updateReticle();
+        }
+
+        function clearTrajectories() {
+            savedTrajectories = [];
+            colorIndex = 0;
+            updateSavedList();
+            updateChart();
+            updateReticle();
+        }
+
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+            document.querySelector(`.tab[onclick="switchTab('${tabName}')"]`).classList.add('active');
+            document.getElementById(tabName + 'Tab').classList.add('active');
+
+            if (tabName === 'reticle') {
+                updateReticle();
+            }
+        }
+
+        // Profile Modal Functions
+        function openProfileModal(edit = false) {
+            document.getElementById('modalTitle').textContent = edit ? 'Edit Profile' : 'Add New Profile';
+            document.getElementById('profileModal').classList.add('active');
+            if (!edit) {
+                document.getElementById('profileForm').reset();
+                document.getElementById('profileId').value = '';
+            }
+        }
+
+        function closeProfileModal() {
+            document.getElementById('profileModal').classList.remove('active');
+        }
+
+        function editProfile() {
+            const select = document.getElementById('profileSelect');
+            const profileId = select.value;
+
+            fetch('/api/profiles')
+                .then(r => r.json())
+                .then(profiles => {
+                    const profile = profiles.find(p => p.id === profileId);
+                    if (profile) {
+                        document.getElementById('profileId').value = profile.id;
+                        document.getElementById('profileName').value = profile.name;
+                        document.getElementById('profileCaliber').value = profile.caliber;
+                        document.getElementById('profileWeight').value = profile.weight_grains;
+                        document.getElementById('profileBC').value = profile.bc_g1;
+                        document.getElementById('profileDiameter').value = profile.diameter_inches;
+                        document.getElementById('profileVelocity').value = profile.default_velocity;
+                        openProfileModal(true);
+                    }
+                });
+        }
+
+        async function saveProfile(e) {
+            e.preventDefault();
+
+            const profileId = document.getElementById('profileId').value;
+            const data = {
+                name: document.getElementById('profileName').value,
+                caliber: document.getElementById('profileCaliber').value,
+                weight_grains: document.getElementById('profileWeight').value,
+                bc_g1: document.getElementById('profileBC').value,
+                diameter_inches: document.getElementById('profileDiameter').value,
+                default_velocity: document.getElementById('profileVelocity').value
+            };
+
+            const url = profileId ? `/api/profiles/${profileId}` : '/api/profiles';
+            const method = profileId ? 'PUT' : 'POST';
+
+            try {
+                const response = await fetch(url, {
+                    method: method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+
+                const result = await response.json();
+                if (result.success) {
+                    closeProfileModal();
+                    location.reload();
+                } else {
+                    alert('Error: ' + result.error);
+                }
+            } catch (error) {
+                alert('Error saving profile: ' + error);
+            }
+        }
+
+        async function deleteProfile() {
+            const select = document.getElementById('profileSelect');
+            const profileId = select.value;
+
+            if (!confirm('Are you sure you want to delete this profile?')) return;
+
+            try {
+                const response = await fetch(`/api/profiles/${profileId}`, {
+                    method: 'DELETE'
+                });
+
+                const result = await response.json();
+                if (result.success) {
+                    location.reload();
+                } else {
+                    alert('Error: ' + result.error);
+                }
+            } catch (error) {
+                alert('Error deleting profile: ' + error);
+            }
+        }
+    </script>
+</body>
+</html>

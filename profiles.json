@@ -1,0 +1,49 @@
+{
+  "profiles": [
+    {
+      "id": "45-70_405gr",
+      "name": "45-70 Government 405gr",
+      "caliber": ".45-70",
+      "weight_grains": 405,
+      "bc_g1": 0.281,
+      "diameter_inches": 0.458,
+      "default_velocity": 300
+    },
+    {
+      "id": "45acp_230gr",
+      "name": ".45 ACP 230gr",
+      "caliber": ".45 ACP",
+      "weight_grains": 230,
+      "bc_g1": 0.195,
+      "diameter_inches": 0.452,
+      "default_velocity": 260
+    },
+    {
+      "id": "9mm_147gr",
+      "name": "9mm 147gr Subsonic",
+      "caliber": "9mm",
+      "weight_grains": 147,
+      "bc_g1": 0.212,
+      "diameter_inches": 0.355,
+      "default_velocity": 320
+    },
+    {
+      "id": "300blk_220gr",
+      "name": ".300 BLK 220gr Subsonic",
+      "caliber": ".300 BLK",
+      "weight_grains": 220,
+      "bc_g1": 0.608,
+      "diameter_inches": 0.308,
+      "default_velocity": 310
+    },
+    {
+      "id": "308_200gr",
+      "name": ".308 Win 200gr Subsonic",
+      "caliber": ".308 Win",
+      "weight_grains": 200,
+      "bc_g1": 0.585,
+      "diameter_inches": 0.308,
+      "default_velocity": 320
+    }
+  ]
+}
