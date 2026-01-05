@@ -44,6 +44,33 @@
       "bc_g1": 0.585,
       "diameter_inches": 0.308,
       "default_velocity": 320
+    },
+    {
+      "id": "45-70-500",
+      "name": "45-70-500",
+      "caliber": "45-70 Gov",
+      "weight_grains": 500.0,
+      "bc_g1": 0.3,
+      "diameter_inches": 0.458,
+      "default_velocity": 320.0
+    },
+    {
+      "id": "45-70-535",
+      "name": "45-70-535",
+      "caliber": "45-70 Gov",
+      "weight_grains": 535.0,
+      "bc_g1": 0.3,
+      "diameter_inches": 0.458,
+      "default_velocity": 320.0
+    },
+    {
+      "id": "45-70-750",
+      "name": "45-70-750",
+      "caliber": "45-70 Gov",
+      "weight_grains": 750.0,
+      "bc_g1": 0.3,
+      "diameter_inches": 0.458,
+      "default_velocity": 320.0
     }
   ]
 }
